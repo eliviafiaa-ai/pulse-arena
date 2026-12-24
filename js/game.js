@@ -27,7 +27,22 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 const todayKey = new Date().toISOString().slice(0, 10);
-const dailyTarget = 8000 + (hashStr("pulse-arena-" + todayKey) % 17) * 250; // 8000..12000
+/* Calibrated from real play: skilled human ~47k, casual bot ~7k.
+   Tiered daily targets so beginners clear Bronze and pros chase Legend. */
+const TIERS = [
+  { name: "Bronze", icon: "🥉", pts: 6000 },
+  { name: "Silver", icon: "🥈", pts: 15000 },
+  { name: "Gold", icon: "🥇", pts: 28000 },
+  { name: "Legend", icon: "👑", pts: 42000 },
+];
+const dailyTarget = TIERS[1].pts; // headline target = Silver
+const RANKS = [
+  { pts: 0, title: "Rookie" }, { pts: 6000, title: "Rising Pulse" },
+  { pts: 15000, title: "Sharpshooter" }, { pts: 28000, title: "Arena Ace" },
+  { pts: 38000, title: "Pulse Master" }, { pts: 45000, title: "Booth Legend" },
+];
+function rankFor(sc) { let r = RANKS[0], next = null; for (const x of RANKS) { if (sc >= x.pts) r = x; else { next = x; break; } } return { rank: r, next }; }
+function tierFor(sc) { let t = null, next = TIERS[0]; for (const x of TIERS) { if (sc >= x.pts) t = x; else { next = x; break; } if (x === TIERS[TIERS.length-1]) next = null; } return { tier: t, next }; }
 
 /* ---------------- leaderboard (local) ---------------- */
 const BOARD_KEY = "pulseArenaBoard.v1";
@@ -36,7 +51,7 @@ function saveBoard(b) { try { localStorage.setItem(BOARD_KEY, JSON.stringify(b.s
 function renderBoard(el, highlight) {
   const b = loadBoard();
   let html = `<h3>🏆 BOOTH BEST — BEAT ${b.length ? b[0].score.toLocaleString() : "THE BOARD"}</h3>`;
-  html += `<div class="empty" style="margin-bottom:6px">🎯 Daily challenge target: <b style="color:#ffd34d">${dailyTarget.toLocaleString()}</b> pts</div>`;
+  html += `<div class="empty" style="margin-bottom:6px">🎯 Daily tiers: ` + TIERS.map(t=>`${t.icon} ${t.name} <b style="color:#ffd34d">${t.pts.toLocaleString()}</b>`).join(" · ") + `</div>`;
   if (!b.length) html += `<div class="empty">No scores yet — be the first legend of this booth.</div>`;
   else {
     html += "<ol>" + b.map((e, i) =>
@@ -86,6 +101,11 @@ let eventsFired = {};
 let pointer = { x: innerWidth / 2, y: innerHeight / 2, seen: false };
 let cross = { x: innerWidth / 2, y: innerHeight / 2, kb: false };
 let idleTime = 0, attract = false, attractTimer = 0, savedEntry = null;
+let skill = 0.35, shield = false, chains = 0, tiersCrossed = {};
+function adapt(hit, ageK) { // skill 0..1 rolling estimate, gentle
+  const target = hit ? clamp(0.45 + ageK * 0.75, 0, 1) : 0.08;
+  skill = clamp(skill + (target - skill) * 0.09, 0, 1);
+}
 let fps = 60, fpsAcc = 0, fpsN = 0, fpsTimer = 0;
 
 for (let i = 0; i < 110; i++) stars.push({ x: Math.random(), y: Math.random(), s: rand(0.6, 2.4), v: rand(0.004, 0.02), tw: rand(0, 6.28) });
@@ -104,15 +124,20 @@ function spawnTarget() {
   let type = "pulse";
   if (rush) type = roll < 0.45 ? "gold" : roll < 0.55 ? "decoy" : "pulse";
   else if (roll < 0.08 + p * 0.05) type = "gold";
-  else if (roll < 0.20 + p * 0.13) type = "decoy";
+  else if (roll < 0.105 + p * 0.05 && !shield && elapsed > 8) type = "shield";
+  else if (roll < 0.20 + p * 0.13 + skill * 0.05) type = "decoy";
   const margin = 90;
-  const r = type === "gold" ? rand(30, 38) : rand(38, 54) - p * 8;
+  const sizeK = 1.22 - skill * 0.42; // struggling players get bigger targets, pros smaller
+  const r = (type === "gold" ? rand(30, 38) : type === "shield" ? rand(32, 40) : rand(38, 54) - p * 8) * sizeK;
+  const mover = Math.random() < 0.16 + p * 0.30 + skill * 0.18; // moving targets ramp up
   targets.push({
     x: rand(margin, Math.max(margin + 1, W - margin)),
     y: rand(margin + 70, Math.max(margin + 71, H - margin)),
     r, type, born: elapsed,
-    life: type === "gold" ? rand(1.15, 1.5) : rand(2.1, 2.9) - p * 0.85,
-    wob: rand(0, 6.28), vx: rand(-14, 14) * (0.4 + p), vy: rand(-10, 10) * (0.4 + p),
+    life: (type === "gold" ? rand(1.15, 1.5) : rand(2.1, 2.9) - p * 0.85) * (1.28 - skill * 0.45),
+    wob: rand(0, 6.28), mover,
+    vx: rand(-1, 1) * (mover ? rand(55, 115) * (0.7 + skill * 0.7) : 14 * (0.4 + p)),
+    vy: rand(-1, 1) * (mover ? rand(40, 85) * (0.7 + skill * 0.7) : 10 * (0.4 + p)),
   });
 }
 function burst(x, y, color, n = 26, speed = 340) {
@@ -130,7 +155,7 @@ function resetRun() {
   targets = []; particles = []; floaters = []; waves = [];
   score = 0; combo = 0; bestCombo = 0; hits = 0; shots = 0; golds = 0; decoysHit = 0;
   timeLeft = RUN_SECONDS; elapsed = 0; spawnTimer = 0; shake = 0; hitStop = 0; flash = 0;
-  eventsFired = {}; savedEntry = null;
+  eventsFired = {}; savedEntry = null; skill = 0.35; shield = false; chains = 0; tiersCrossed = {};
   els.saveBtn.disabled = false; els.saveBtn.textContent = "Save score";
   updateHud();
 }
@@ -163,9 +188,13 @@ function endRun() {
   const acc = shots ? Math.round((hits / shots) * 100) : 0;
   const board = loadBoard();
   const rank = board.filter((e) => e.score > score).length + 1;
+  const { rank: title, next: nextRank } = rankFor(score);
+  const { tier, next: nextTier } = tierFor(score);
   els.finalStats.innerHTML =
-    `Best combo <b>x${1 + Math.min(4, Math.floor(bestCombo / 8))} · ${bestCombo} streak</b> &nbsp;·&nbsp; Accuracy <b>${acc}%</b> &nbsp;·&nbsp; Gold <b>${golds}</b>` +
-    `<br>${score >= dailyTarget ? "🎯 <b>Daily challenge smashed!</b>" : `🎯 Daily target ${dailyTarget.toLocaleString()} — ${(dailyTarget - score).toLocaleString()} short`}` +
+    `<span style="font-size:1.35em">🏅 <b>${title.title}</b></span>` +
+    (nextRank ? `<br><b>${(nextRank.pts - score).toLocaleString()} pts</b> to ${nextRank.title} — one more run?` : `<br>👑 Top rank. The booth is yours.`) +
+    `<br>Best combo <b>x${1 + Math.min(4, Math.floor(bestCombo / 8))} · ${bestCombo} streak</b> · Accuracy <b>${acc}%</b> · Gold <b>${golds}</b> · ⚡ Chains <b>${chains}</b>` +
+    `<br>${tier ? `${tier.icon} <b>Daily ${tier.name} cleared!</b>` : "🎯 No daily tier yet"}${nextTier ? ` · ${(nextTier.pts - score).toLocaleString()} pts to ${nextTier.icon} ${nextTier.name}` : " · all tiers cleared!"}` +
     `${board.length && rank === 1 ? "<br>👑 <b>NEW BOOTH BEST!</b>" : board.length ? `<br>That run ranks <b>#${rank}</b> on this booth board` : ""}`;
   // count-up animation
   const t0 = performance.now();
@@ -202,20 +231,32 @@ function shoot(x, y) {
     for (const t of targets) { const d = Math.hypot(t.x - x, t.y - y); if (d < nd) { nd = d; near = t; } }
     if (near && nd <= near.r * 1.75) { floater(x, y - 18, "SO CLOSE!", "#9fd4ff", 20); sfx.near(); }
     else sfx.miss();
-    combo = 0; updateHud(); return;
+    adapt(false, 0);
+    if (shield && combo >= 5) { shield = false; floater(x, y - 44, "🛡 STREAK SAVED!", "#7fe7ff", 24); sfx.milestone(); }
+    else combo = 0;
+    updateHud(); return;
   }
   targets = targets.filter((t) => t !== best);
   const age = elapsed - best.born;
   const speedBonus = Math.round(clamp(1 - age / best.life, 0, 1) * 60);
   const centerBonus = bestD < best.r * 0.35 ? 40 : 0;
   if (best.type === "decoy") {
-    decoysHit++; combo = 0;
+    decoysHit++; adapt(false, 0);
+    if (shield && combo >= 5) { shield = false; floater(best.x, best.y - 58, "🛡 STREAK SAVED!", "#7fe7ff", 24); }
+    else combo = 0;
     score = Math.max(0, score - 150);
     burst(best.x, best.y, "#ff5d6c", 30, 380);
     floater(best.x, best.y - 30, "−150 DECOY!", "#ff5d6c", 30);
     shake = Math.max(shake, 9); flash = 0.35; flashColor = "255,60,80"; sfx.decoy();
+  } else if (best.type === "shield") {
+    hits++; shield = true; adapt(true, clamp(1 - age / best.life, 0, 1));
+    burst(best.x, best.y, "#7fe7ff", 36, 380);
+    floater(best.x, best.y - 34, "🛡 SHIELD ON!", "#7fe7ff", 30);
+    floater(best.x, best.y + 8, "next mistake won't break your streak", "#dff6ff", 15);
+    sfx.milestone();
   } else {
     hits++; combo++; bestCombo = Math.max(bestCombo, combo);
+    adapt(true, clamp(1 - age / best.life, 0, 1));
     const mult = multiplier();
     const base = best.type === "gold" ? 300 : 100;
     const pts = (base + speedBonus + centerBonus) * mult * (inSuddenDeath() ? 2 : 1);
@@ -231,18 +272,33 @@ function shoot(x, y) {
       if (centerBonus) floater(best.x, best.y + 26, "BULLSEYE", "#7fe7ff", 16);
       sfx.hit(combo);
     }
+    // ⚡ chain lightning: gold (or every 12-streak) zaps the nearest pulse for bonus
+    if (best.type === "gold" || combo % 12 === 0) {
+      let prey = null, pd = 1e9;
+      for (const t of targets) { if (t.type === "decoy") continue; const d = Math.hypot(t.x-best.x,t.y-best.y); if (d < pd) { pd = d; prey = t; } }
+      if (prey && pd < 460) {
+        targets = targets.filter(t => t !== prey); chains++;
+        const bonus = 150 * multiplier() * (inSuddenDeath() ? 2 : 1); score += bonus;
+        for (let i = 0; i <= 14; i++) particles.push({ x: best.x + (prey.x-best.x)*i/14 + rand(-9,9), y: best.y + (prey.y-best.y)*i/14 + rand(-9,9), vx: rand(-40,40), vy: rand(-40,40), life: 0.32, t: 0, s: rand(2.5,4.5), color: "#ffe97a" });
+        burst(prey.x, prey.y, "#ffe97a", 30, 380);
+        floater(prey.x, prey.y - 30, `⚡ CHAIN +${bonus}`, "#ffe97a", 28);
+        tone(1400, 0.14, "sawtooth", 0.1, 300);
+      }
+    }
     if (combo > 0 && combo % 8 === 0) {
       showBanner(`COMBO x${mult}`, `${combo} streak — keep it alive!`);
       hitStop = Math.max(hitStop, 0.05); sfx.milestone();
       burst(W / 2, H * 0.32, "#ffd34d", 40, 420);
     }
   }
+  for (const t of TIERS) if (score >= t.pts && !tiersCrossed[t.name]) { tiersCrossed[t.name] = 1; showBanner(`${t.icon} ${t.name.toUpperCase()} TIER!`, "Daily target cleared — keep pushing!"); sfx.event(); }
   updateHud();
 }
 function updateHud() {
   els.score.textContent = score.toLocaleString();
   const m = multiplier();
-  els.combo.textContent = combo >= 3 ? `🔥 ${combo} streak · x${m}${inSuddenDeath() ? " · 2× PTS" : ""}` : "";
+  const nt = tierFor(score).next;
+  els.combo.textContent = (combo >= 3 ? `🔥 ${combo} streak · x${m}` : "") + (shield ? " · 🛡" : "") + (inSuddenDeath() ? " · 2× PTS" : "") + (nt ? ` · ${nt.icon} ${(nt.pts-score).toLocaleString()} to ${nt.name}` : " · 👑 ALL TIERS");
 }
 
 /* ---------------- update ---------------- */
@@ -286,6 +342,8 @@ function update(dt) {
   elapsed += dt; timeLeft = Math.max(0, RUN_SECONDS - elapsed);
 
   // scripted events
+  if (elapsed >= 14 && !eventsFired.wave2) { eventsFired.wave2 = 1; showBanner("🌊 WAVE 2", "They move now. Stay sharp!"); }
+  if (elapsed >= 44 && !eventsFired.wave3) { eventsFired.wave3 = 1; showBanner("🔥 FINAL STRETCH", "Decoys everywhere — trust your eyes!"); }
   if (elapsed >= 28 && !eventsFired.rush) { eventsFired.rush = 1; showBanner("✨ GOLDEN RUSH ✨", "Gold pulses everywhere — 9 seconds!"); sfx.event(); flash = 0.3; flashColor = "255,200,60"; }
   if (elapsed >= 37 && !eventsFired.rushEnd) { eventsFired.rushEnd = 1; showBanner("RUSH OVER", "Back to business."); }
   if (timeLeft <= 10 && !eventsFired.sudden) { eventsFired.sudden = 1; showBanner("⚡ SUDDEN DEATH ⚡", "Double points — everything is faster!"); sfx.event(); shake = Math.max(shake, 6); }
@@ -294,7 +352,7 @@ function update(dt) {
   // spawning: faster + denser as the run heats up
   spawnTimer -= dt;
   const p = phase();
-  const interval = (inGoldenRush() ? 0.26 : 0.52 - p * 0.26) * (inSuddenDeath() ? 0.72 : 1);
+  const interval = (inGoldenRush() ? 0.26 : 0.58 - p * 0.26 - skill * 0.10) * (inSuddenDeath() ? 0.72 : 1);
   const cap = 6 + Math.floor(p * 4) + (inGoldenRush() ? 4 : 0);
   if (spawnTimer <= 0 && targets.length < cap) { spawnTarget(); spawnTimer = interval * rand(0.7, 1.25); }
 
@@ -308,7 +366,7 @@ function update(dt) {
   const before = targets.length;
   targets = targets.filter((t) => {
     if (elapsed - t.born >= t.life) {
-      if (t.type !== "decoy") { burst(t.x, t.y, "rgba(140,180,220,0.8)", 8, 130); if (combo >= 5) floater(t.x, t.y, "STREAK LOST", "#9fd4ff", 17); combo = 0; }
+      if (t.type !== "decoy" && t.type !== "shield") { burst(t.x, t.y, "rgba(140,180,220,0.8)", 8, 130); adapt(false, 0); if (shield && combo >= 5) { shield = false; floater(t.x, t.y, "🛡 STREAK SAVED!", "#7fe7ff", 19); } else { if (combo >= 5) floater(t.x, t.y, "STREAK LOST", "#9fd4ff", 17); combo = 0; } }
       return false;
     }
     return true;
@@ -335,6 +393,7 @@ function drawTarget(t, now) {
     pulse: { ring: "#38b6ff", core: "#ffffff", glow: "rgba(56,182,255,0.85)" },
     gold: { ring: "#ffb400", core: "#fff3c4", glow: "rgba(255,180,0,0.95)" },
     decoy: { ring: "#ff5d6c", core: "rgba(255,93,108,0.16)", glow: "rgba(255,93,108,0.8)" },
+    shield: { ring: "#7fe7ff", core: "#dff6ff", glow: "rgba(127,231,255,0.95)" },
   }[t.type];
   ctx.save();
   ctx.shadowColor = colors.glow; ctx.shadowBlur = 26;
@@ -355,9 +414,9 @@ function drawTarget(t, now) {
   } else {
     ctx.beginPath(); ctx.arc(t.x, t.y, r * (t.type === "gold" ? 0.42 : 0.36), 0, 6.283);
     ctx.fillStyle = colors.core; ctx.fill();
-    if (t.type === "gold") {
-      ctx.fillStyle = "#8a5a00"; ctx.font = `900 ${Math.round(r * 0.62)}px system-ui`;
-      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("★", t.x, t.y + 1);
+    if (t.type === "gold" || t.type === "shield") {
+      ctx.fillStyle = t.type === "gold" ? "#8a5a00" : "#075a75"; ctx.font = `900 ${Math.round(r * 0.58)}px system-ui`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t.type === "gold" ? "★" : "🛡", t.x, t.y + 1);
     }
   }
   ctx.restore();
@@ -505,7 +564,7 @@ showScreen("menu");
 /* test hooks (harmless in production, used by local QA screenshots) */
 window.__pulse = {
   get state() { return state; }, get score() { return score; }, get fps() { return fps; },
-  get targets() { return targets.map((t) => ({ x: t.x, y: t.y, r: t.r, type: t.type })); },
+  get targets() { return targets.map((t) => ({ x: t.x, y: t.y, r: t.r, type: t.type })); }, get skill() { return skill; }, get shield() { return shield; }, tiers: TIERS,
   start: startCountdown, shoot, setElapsed(s) { elapsed = s; timeLeft = Math.max(0, RUN_SECONDS - s); },
   spawn: spawnTarget, end: endRun, attractNow() { idleTime = 99; },
 };

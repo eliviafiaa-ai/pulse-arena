@@ -55,3 +55,7 @@ Or simply open `index.html` in a browser.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+
+## v2 tuning (24 Dec 2026)
+Tiered daily targets (Bronze 6,000 / Silver 15,000 / Gold 28,000 / Legend 42,000, calibrated from real play), adaptive difficulty (target size/lifetime/speed/decoy rate follow your accuracy), moving targets, shield pickup that saves a streak once, chain-lightning bonus from gold pulses, wave announcer banners, and end-of-run rank titles (Rookie → Booth Legend) with points-to-next-rank.
