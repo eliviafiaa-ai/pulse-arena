@@ -329,16 +329,22 @@ function endRun() {
   const rank = board.filter((e) => e.score > score).length + 1;
   const { rank: title, next: nextRank } = rankFor(score);
   const { tier, next: nextTier } = tierFor(score);
+  const chip = (label, val) => `<div class="stat-chip"><b>${val}</b><span>${label}</span></div>`;
   els.finalStats.innerHTML =
-    `<span style="font-size:1.35em">🏅 <b>${title.title}</b></span>` +
-    (nextRank ? `<br><b>${(nextRank.pts - score).toLocaleString()} pts</b> to ${nextRank.title} — one more run?` : `<br>👑 Top rank. The booth is yours.`) +
-    `<br>Best combo <b>x${1 + Math.min(4, Math.floor(bestCombo / 8))} · ${bestCombo} streak</b> · Accuracy <b>${acc}%</b> · Gold <b>${golds}</b> · ⚡ Chains <b>${chains}</b>` +
-    `<br>${tier ? `${tier.icon} <b>Daily ${tier.name} cleared!</b>` : "🎯 No daily tier yet"}${nextTier ? ` · ${(nextTier.pts - score).toLocaleString()} pts to ${nextTier.icon} ${nextTier.name}` : " · all tiers cleared!"}` +
-    `${board.length && rank === 1 ? "<br>👑 <b>NEW BOOTH BEST!</b>" : board.length ? `<br>That run ranks <b>#${rank}</b> on this booth board` : ""}` +
-    `<br><span style="display:inline-block;text-align:left;margin-top:6px">📋 <b>Missions:</b><br>` +
-    missions.map(m => `${m.done ? "✅" : "⬜"} ${m.icon} ${m.label}${m.done ? ` <b>+${MISSION_BONUS.toLocaleString()}</b>` : m.failed ? " (lost)" : ` (${m.fmt ? m.fmt(m.get()) : Math.min(m.get(), m.goal)}/${m.fmt ? "x4" : m.goal})`}`).join("<br>") + `</span>` +
-    `${challenge ? `<br>⚔️ Challenge vs ${escapeHtml(challenge.name)}: <b>${score > challenge.score ? "WON 🏆" : "lost by " + (challenge.score - score).toLocaleString() + " pts"}</b>` : ""}` +
-    `<br>🎯 Next run: ${nextTier ? `chase ${nextTier.icon} ${nextTier.name} (${(nextTier.pts-score).toLocaleString()} pts away)` : "defend the Legend crown"}${missions.some(m=>!m.done) ? " + finish the open missions" : " — all missions done, go for Booth Best"}!`;
+    `<div class="final-rank">🏅 <b>${title.title}</b>${nextRank ? ` <span>· ${(nextRank.pts - score).toLocaleString()} pts to ${nextRank.title}</span>` : ` <span>· 👑 top rank!</span>`}</div>` +
+    `<div class="stat-grid">` +
+      chip("combo", "x" + (1 + Math.min(4, Math.floor(bestCombo / 8)))) +
+      chip("best streak", bestCombo) +
+      chip("accuracy", acc + "%") +
+      chip("gold", golds) +
+      chip("⚡ chains", chains) +
+      chip("booth rank", board.length ? "#" + rank : "—") +
+    `</div>` +
+    `<div class="final-tier">${tier ? `${tier.icon} <b>Daily ${tier.name} cleared!</b>` : "🎯 No daily tier yet"}${nextTier ? ` · ${(nextTier.pts - score).toLocaleString()} pts to ${nextTier.icon} ${nextTier.name}` : " · all tiers cleared!"}${board.length && rank === 1 ? " · 👑 <b>NEW BOOTH BEST!</b>" : ""}</div>` +
+    `<div class="final-missions">` +
+      missions.map(m => `<div class="fm ${m.done ? "done" : ""}"><span>${m.done ? "✅" : "⬜"} ${m.icon} ${m.label}</span><b>${m.done ? "+" + MISSION_BONUS.toLocaleString() : m.failed ? "lost" : (m.fmt ? m.fmt(m.get()) : Math.min(m.get(), m.goal)) + "/" + (m.fmt ? "x4" : m.goal)}</b></div>`).join("") +
+    `</div>` +
+    (challenge ? `<div class="final-challenge">⚔️ Challenge vs ${escapeHtml(challenge.name)}: <b>${score > challenge.score ? "WON 🏆" : "lost by " + (challenge.score - score).toLocaleString() + " pts"}</b></div>` : "");
   // count-up animation
   const t0 = performance.now();
   const tick = (now) => {
@@ -374,7 +380,7 @@ function renderLive(el) {
   const compact = el.id === "menu-live"; // homepage: top 3 + your best only
   let html = `<h3>🌐 LIVE BOARD ${st.connected || liveEntries.length ? "· " + liveEntries.length + " players" : "· connecting…"}</h3>`;
   if (!liveEntries.length) html += `<div class="empty">No live scores yet — play &amp; save your score to join the global board.</div>`;
-  else html += "<ol>" + liveEntries.slice(0, compact ? 3 : 8).map((e, i) =>
+  else html += "<ol>" + liveEntries.slice(0, compact ? 3 : 5).map((e, i) =>
     `<li><span>${["🥇","🥈","🥉"][i] || (i+1)+"."} ${escapeHtml(e.name)}</span><b>${e.score.toLocaleString()}</b></li>`).join("") + "</ol>";
   if (compact) {
     const mine = loadBoard()[0];

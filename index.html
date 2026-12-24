@@ -65,7 +65,7 @@
   </section>
 
   <section id="screen-over" class="screen hidden">
-    <div class="panel">
+    <div class="panel over-panel">
       <div class="hud-label">TIME!</div>
       <div id="final-score">0</div>
       <div id="final-stats"></div>
@@ -73,11 +73,12 @@
         <input id="player-name" maxlength="12" placeholder="Your name for the board" autocomplete="off">
         <button id="btn-save-score" class="small-btn">Save score</button>
       </div>
-      <div id="over-live" class="board"></div>
-      <button id="btn-challenge" class="ghost-btn">⚔️ Copy challenge link for a friend</button>
-      <div id="over-board" class="board"></div>
       <button id="btn-again" class="big-btn">↻&nbsp; PLAY AGAIN</button>
-      <button id="btn-menu" class="ghost-btn">Menu</button>
+      <div id="over-live" class="board board-over"></div>
+      <div class="over-links">
+        <button id="btn-challenge" class="ghost-btn small-ghost">⚔️ Challenge a friend</button>
+        <button id="btn-menu" class="ghost-btn small-ghost">Menu</button>
+      </div>
     </div>
   </section>
 
