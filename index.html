@@ -21,10 +21,12 @@
     <div class="hud-center">
       <div id="hud-time">60.0</div>
       <div id="timebar"><div id="timebar-fill"></div></div>
+      <div id="hud-objective"></div>
     </div>
     <div class="hud-right">
       <button id="btn-pause" class="icon-btn" title="Pause (P / Esc)" aria-label="Pause">⏸</button>
-      <button id="btn-mute" class="icon-btn" title="Mute (M)" aria-label="Mute">🔊</button>
+      <button id="btn-music" class="icon-btn" title="Music on/off" aria-label="Music">🎵</button>
+      <button id="btn-mute" class="icon-btn" title="Mute SFX (M)" aria-label="Mute">🔊</button>
     </div>
   </div>
 
@@ -32,7 +34,8 @@
     <div class="panel">
       <div class="logo-ring" aria-hidden="true"><span></span></div>
       <h1>PULSE<span>ARENA</span></h1>
-      <p class="tagline">60 seconds. Tap the pulses. Chain the combo.<br>Don't touch the decoys.</p>
+      <p class="tagline">🎯 <b>YOUR MISSION:</b> 60 seconds. Chase <b>👑 Legend 42,000</b>.<br>Beat the Booth Best. Don't touch the decoys.</p>
+      <div id="menu-missions" class="missions"></div>
       <div class="how">
         <div class="how-item"><span class="dot dot-blue"></span><b>Tap pulses</b><small>100 pts · faster = more</small></div>
         <div class="how-item"><span class="dot dot-gold"></span><b>Gold pulse</b><small>300 pts · rare &amp; quick</small></div>
