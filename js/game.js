@@ -50,8 +50,8 @@ function tierFor(sc) { let t = null, next = TIERS[0]; for (const x of TIERS) { i
 const MISSION_POOL = [
   { id: "streak15", icon: "🔥", label: "Reach a 15 streak", goal: 15, get: () => bestCombo },
   { id: "streak30", icon: "🌋", label: "Reach a 30 streak", goal: 30, get: () => bestCombo },
-  { id: "gold10", icon: "★", label: "Rebut 10 gold pulses", goal: 10, get: () => golds },
-  { id: "gold20", icon: "👑", label: "Rebut 20 gold pulses", goal: 20, get: () => golds },
+  { id: "gold10", icon: "★", label: "Grab 10 gold pulses", goal: 10, get: () => golds },
+  { id: "gold20", icon: "👑", label: "Grab 20 gold pulses", goal: 20, get: () => golds },
   { id: "chain8", icon: "⚡", label: "Trigger 8 chain zaps", goal: 8, get: () => chains },
   { id: "bull8", icon: "🎯", label: "Land 18 bullseyes", goal: 18, get: () => bullseyes },
   { id: "combo4", icon: "✖️", label: "Reach combo x4", goal: 24, get: () => bestCombo, fmt: (v) => "x" + (1 + Math.min(4, Math.floor(v / 8))) },
@@ -66,7 +66,7 @@ function dailyMissions() {
 let missions = dailyMissions().map(m => ({ ...m, done: false, failed: false }));
 const MISSION_BONUS = 1000;
 function renderMenuMissions() {
-  els.menuMissions.innerHTML = `<h3>📋 MISI HARI INI · +${MISSION_BONUS.toLocaleString()} TIAP MISI</h3>` +
+  els.menuMissions.innerHTML = `<h3>📋 TODAY'S MISSIONS · +${MISSION_BONUS.toLocaleString()} EACH</h3>` +
     missions.map(m => `<li>${m.icon} ${m.label}</li>`).join("");
 }
 function checkMissions() {
@@ -372,18 +372,18 @@ function renderLive(el) {
   if (!el) return;
   const st = window.LiveBoard ? LiveBoard.status() : { connected: 0, relays: 0 };
   const compact = el.id === "menu-live"; // homepage: top 3 + your best only
-  let html = `<h3>🌐 LIVE BOARD ${st.connected || liveEntries.length ? "· " + liveEntries.length + " pemain" : "· connecting…"}</h3>`;
-  if (!liveEntries.length) html += `<div class="empty">Belum ada skor live — main &amp; simpan skor, namamu langsung masuk board global.</div>`;
+  let html = `<h3>🌐 LIVE BOARD ${st.connected || liveEntries.length ? "· " + liveEntries.length + " players" : "· connecting…"}</h3>`;
+  if (!liveEntries.length) html += `<div class="empty">No live scores yet — play &amp; save your score to join the global board.</div>`;
   else html += "<ol>" + liveEntries.slice(0, compact ? 3 : 8).map((e, i) =>
     `<li><span>${["🥇","🥈","🥉"][i] || (i+1)+"."} ${escapeHtml(e.name)}</span><b>${e.score.toLocaleString()}</b></li>`).join("") + "</ol>";
   if (compact) {
     const mine = loadBoard()[0];
-    html += `<div class="your-best">${mine ? `Skor terbaikmu: <b>${mine.score.toLocaleString()}</b> (${escapeHtml(mine.name)})` : "Skor terbaikmu: <b>—</b> · ayo main!"}</div>`;
+    html += `<div class="your-best">${mine ? `Your best: <b>${mine.score.toLocaleString()}</b> (${escapeHtml(mine.name)})` : "Your best: <b>—</b> · go play!"}</div>`;
   }
   el.innerHTML = html;
   const ls = $("live-status");
   if (ls) { // homepage stays clean: only a challenge gets its own line
-    ls.textContent = challenge ? `⚔️ TANTANGAN: kalahkan ${challenge.name} — ${challenge.score.toLocaleString()} pts!` : "";
+    ls.textContent = challenge ? `⚔️ CHALLENGE: beat ${challenge.name} — ${challenge.score.toLocaleString()} pts!` : "";
     ls.classList.toggle("hidden", !challenge);
   }
 }
@@ -420,8 +420,8 @@ function nextPassToast() {
   if (!el || !item) { passShowing = false; if (el) el.classList.add("hidden"); return; }
   passShowing = true;
   el.innerHTML = item.isTop
-    ? `👑 KAMU #1!<small>Melewati ${escapeHtml(item.name)} (${item.theirScore.toLocaleString()}) — puncak board milikmu!</small>`
-    : `⚔️ KAMU MELEWATI ${escapeHtml(item.name)}!<small>${item.theirScore.toLocaleString()} pts terlewati · skormu ${score.toLocaleString()}</small>`;
+    ? `👑 YOU'RE #1!<small>You passed ${escapeHtml(item.name)} (${item.theirScore.toLocaleString()}) — the top of the board is yours!</small>`
+    : `⚔️ YOU PASSED ${escapeHtml(item.name)}!<small>${item.theirScore.toLocaleString()} pts passed · your score ${score.toLocaleString()}</small>`;
   el.classList.remove("hidden", "show"); void el.offsetWidth; el.classList.add("show");
   cheer(item.isTop);
   burst(W / 2, H * 0.24, "#ffd34d", item.isTop ? 70 : 40, 460);
@@ -539,7 +539,7 @@ function updateHud() {
   const bestTxt = board.length && score < board[0].score ? ` · 🏆 ${(board[0].score-score).toLocaleString()} to Booth Best` : board.length ? " · 🏆 BOOTH BEST PACE!" : "";
   const misChips = missions.map(mm => `<span class="obj-chip obj-mission${mm.done ? " done" : mm.failed ? " failed" : ""}">${mm.icon} ${mm.done ? "✓" : mm.failed ? "✗" : `${mm.fmt ? mm.fmt(mm.get()) : Math.min(mm.get(), mm.goal)}/${mm.fmt ? "x4" : mm.goal}`}</span>`).join("");
   const rival = rivalAbove();
-  const rivalChip = rival ? `<span class="obj-chip">⚔️ <b>${(rival.score-score).toLocaleString()}</b> to pass ${escapeHtml(rival.name)}</span>` : liveEntries.length ? `<span class="obj-chip">👑 Kamu #1!</span>` : "";
+  const rivalChip = rival ? `<span class="obj-chip">⚔️ <b>${(rival.score-score).toLocaleString()}</b> to pass ${escapeHtml(rival.name)}</span>` : liveEntries.length ? `<span class="obj-chip">👑 You're #1!</span>` : "";
   setObjective(`<span class="obj-chip">${goalTxt}</span>` + rivalChip + misChips);
 }
 
