@@ -59,3 +59,20 @@ MIT — see [LICENSE](LICENSE).
 
 ## v2 tuning (24 Dec 2026)
 Tiered daily targets (Bronze 6,000 / Silver 15,000 / Gold 28,000 / Legend 42,000, calibrated from real play), adaptive difficulty (target size/lifetime/speed/decoy rate follow your accuracy), moving targets, shield pickup that saves a streak once, chain-lightning bonus from gold pulses, wave announcer banners, and end-of-run rank titles (Rookie → Booth Legend) with points-to-next-rank.
+
+## v3 — one unified version (24 Dec 2026)
+Procedural synthwave BGM whose intensity/tempo/filter follow the run (menu-quiet,
+Golden Rush / Sudden Death full blast; separate music mute), a living arena
+(beat-pulsing nebula, announcer, synth crowd cheers), a clear mission framing
+with 3 daily missions (+1,000 pts each) and a live objective chip bar
+(next tier, rival to pass, mission progress) that stays clear of the play area.
+
+The former separate "Pulse Arena LIVE" build is merged into this version —
+this is now the single official build:
+- **Live global leaderboard** over public Nostr relays (signed kind-30078
+  score events, ephemeral per-device key, no account/server/API key) with
+  ghost-rival tracking ("X pts to pass {name}"), pass notifications, a live
+  score feed, and async challenge links (`?challenge=Name:Score`).
+- The old pulse-arena-live URL redirects here, preserving challenge links.
+- BGM master level raised ~3x with a limiter so it is loud on phone
+  speakers without clipping; SFX stay on top.

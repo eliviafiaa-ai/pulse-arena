@@ -99,14 +99,22 @@ function renderBoard(el, highlight) {
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
 /* ---------------- audio (procedural WebAudio) ---------------- */
-let AC = null, muted = false, musicMuted = false, sfxGain = null, musicGain = null, musicFilter = null;
+let AC = null, muted = false, musicMuted = false, sfxGain = null, musicGain = null, musicFilter = null, masterGain = null;
+const MUSIC_LEVEL = 1.5; // BGM master level (was 0.5 — far too quiet on phones)
 function audio() {
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
   if (AC && !sfxGain) {
-    sfxGain = AC.createGain(); sfxGain.gain.value = 0.9; sfxGain.connect(AC.destination);
-    musicFilter = AC.createBiquadFilter(); musicFilter.type = "lowpass"; musicFilter.frequency.value = 2600;
-    musicGain = AC.createGain(); musicGain.gain.value = musicMuted ? 0 : 0.5;
-    musicFilter.connect(musicGain).connect(AC.destination);
+    // master chain: everything -> gentle limiter -> speakers, so the
+    // hotter BGM below stays loud without clipping; SFX sit on top.
+    const limiter = AC.createDynamicsCompressor();
+    limiter.threshold.value = -16; limiter.knee.value = 12; limiter.ratio.value = 14;
+    limiter.attack.value = 0.003; limiter.release.value = 0.24;
+    masterGain = AC.createGain(); masterGain.gain.value = 0.82;
+    masterGain.connect(limiter).connect(AC.destination);
+    sfxGain = AC.createGain(); sfxGain.gain.value = 1.0; sfxGain.connect(masterGain);
+    musicFilter = AC.createBiquadFilter(); musicFilter.type = "lowpass"; musicFilter.frequency.value = 3400;
+    musicGain = AC.createGain(); musicGain.gain.value = musicMuted ? 0 : MUSIC_LEVEL;
+    musicFilter.connect(musicGain).connect(masterGain);
   }
   if (AC && AC.state === "suspended") AC.resume();
   if (AC) startMusic();
@@ -173,23 +181,23 @@ function mNoise(t, dur, vol, freq, q = 1) {
 function scheduleStep(step, t) {
   const bar = Math.floor(step / 16) % 4, s16 = step % 16;
   const ch = CHORDS[bar], inten = musicIntensity();
-  if (musicFilter) musicFilter.frequency.setTargetAtTime(900 + inten * 3400, t, 0.1);
+  if (musicFilter) musicFilter.frequency.setTargetAtTime(1400 + inten * 4200, t, 0.1);
   if (s16 % 4 === 0) { // kick
     const o = AC.createOscillator(), g = AC.createGain();
     o.type = "sine"; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
-    g.gain.setValueAtTime(0.5 * inten + 0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    g.gain.setValueAtTime(0.8 * inten + 0.22, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
     o.connect(g).connect(musicGain); o.start(t); o.stop(t + 0.16); music.notes++;
     music.beat = performance.now();
   }
-  if (s16 % 2 === 0) mOsc(ch.root * (s16 % 8 === 6 ? 1.5 : 1), t, 0.16, "sawtooth", 0.10 + inten * 0.10); // bass 8ths
-  if (s16 === 0) for (const f of ch.tones) mOsc(f, t, 1.6, "triangle", 0.035); // pad
-  if (inten > 0.3 && s16 % 2 === 1) mNoise(t, 0.05, 0.05 + inten * 0.07, 7000, 0.8); // hats
+  if (s16 % 2 === 0) mOsc(ch.root * (s16 % 8 === 6 ? 1.5 : 1), t, 0.16, "sawtooth", 0.17 + inten * 0.16); // bass 8ths
+  if (s16 === 0) for (const f of ch.tones) mOsc(f, t, 1.6, "triangle", 0.065); // pad
+  if (inten > 0.3 && s16 % 2 === 1) mNoise(t, 0.05, 0.10 + inten * 0.12, 7000, 0.8); // hats
   if (inten > 0.45) { // arp 16ths, pentatonic sparkle
     const scale = [1, 1.189, 1.335, 1.498, 1.782, 2];
     const idx = [0, 2, 4, 3, 5, 4, 2, 3][Math.floor(s16 / 2) % 8] + (s16 % 2);
-    if (s16 % 2 === 0 || inten > 0.75) mOsc(ch.tones[0] * 2 * scale[idx % scale.length], t, 0.11, "square", 0.028 + inten * 0.035);
+    if (s16 % 2 === 0 || inten > 0.75) mOsc(ch.tones[0] * 2 * scale[idx % scale.length], t, 0.11, "square", 0.055 + inten * 0.065);
   }
-  if (inten > 0.8 && s16 % 8 === 4) mNoise(t, 0.14, 0.16, 1800, 0.7); // clap-ish
+  if (inten > 0.8 && s16 % 8 === 4) mNoise(t, 0.14, 0.26, 1800, 0.7); // clap-ish
 }
 function startMusic() {
   if (!AC || music.on) return;
@@ -252,12 +260,13 @@ function spawnTarget() {
   else if (roll < 0.105 + p * 0.05 && !shield && elapsed > 8) type = "shield";
   else if (roll < 0.20 + p * 0.13 + skill * 0.05) type = "decoy";
   const margin = 90;
+  const topPad = W < 560 ? 196 : 192; // keep targets clear of score/timer + objective bar
   const sizeK = 1.22 - skill * 0.42; // struggling players get bigger targets, pros smaller
   const r = (type === "gold" ? rand(30, 38) : type === "shield" ? rand(32, 40) : rand(38, 54) - p * 8) * sizeK;
   const mover = Math.random() < 0.16 + p * 0.30 + skill * 0.18; // moving targets ramp up
   targets.push({
     x: rand(margin, Math.max(margin + 1, W - margin)),
-    y: rand(margin + 70, Math.max(margin + 71, H - margin)),
+    y: rand(topPad, Math.max(topPad + 1, H - margin)),
     r, type, born: elapsed,
     life: (type === "gold" ? rand(1.15, 1.5) : rand(2.1, 2.9) - p * 0.85) * (1.28 - skill * 0.45),
     wob: rand(0, 6.28), mover,
@@ -281,7 +290,7 @@ function resetRun() {
   score = 0; combo = 0; bestCombo = 0; hits = 0; shots = 0; golds = 0; decoysHit = 0;
   timeLeft = RUN_SECONDS; elapsed = 0; spawnTimer = 0; shake = 0; hitStop = 0; flash = 0;
   eventsFired = {}; savedEntry = null; skill = 0.35; shield = false; chains = 0; tiersCrossed = {}; bullseyes = 0; announced = {};
-  missions = dailyMissions().map(m => ({ ...m, done: false, failed: false }));
+  missions = dailyMissions().map(m => ({ ...m, done: false, failed: false })); rivalBeaten = {};
   els.saveBtn.disabled = false; els.saveBtn.textContent = "Save score";
   updateHud();
 }
@@ -325,6 +334,7 @@ function endRun() {
     `${board.length && rank === 1 ? "<br>👑 <b>NEW BOOTH BEST!</b>" : board.length ? `<br>That run ranks <b>#${rank}</b> on this booth board` : ""}` +
     `<br><span style="display:inline-block;text-align:left;margin-top:6px">📋 <b>Missions:</b><br>` +
     missions.map(m => `${m.done ? "✅" : "⬜"} ${m.icon} ${m.label}${m.done ? ` <b>+${MISSION_BONUS.toLocaleString()}</b>` : m.failed ? " (lost)" : ` (${m.fmt ? m.fmt(m.get()) : Math.min(m.get(), m.goal)}/${m.fmt ? "x4" : m.goal})`}`).join("<br>") + `</span>` +
+    `${challenge ? `<br>⚔️ Challenge vs ${escapeHtml(challenge.name)}: <b>${score > challenge.score ? "WON 🏆" : "lost by " + (challenge.score - score).toLocaleString() + " pts"}</b>` : ""}` +
     `<br>🎯 Next run: ${nextTier ? `chase ${nextTier.icon} ${nextTier.name} (${(nextTier.pts-score).toLocaleString()} pts away)` : "defend the Legend crown"}${missions.some(m=>!m.done) ? " + finish the open missions" : " — all missions done, go for Booth Best"}!`;
   // count-up animation
   const t0 = performance.now();
@@ -342,6 +352,65 @@ function resumeGame() { if (state === "pause") { state = "play"; showScreen("pla
 function toMenu() {
   state = "menu"; targets = []; showScreen("menu");
   renderBoard(els.menuBoard, null); renderMenuMissions(); idleTime = 0;
+}
+
+
+/* ---- LIVE online leaderboard (Nostr relays, see js/nostr.js) ---- */
+let liveEntries = [], rivalBeaten = {}, challenge = null, feedTimer = null;
+try {
+  const q = new URLSearchParams(location.search).get("challenge");
+  if (q) { const [n, sc] = q.split(":"); if (n && +sc > 0) challenge = { name: n.slice(0, 12), score: Math.floor(+sc) }; }
+} catch {}
+function feedToast(text) {
+  const el = $("feed"); el.textContent = text; el.classList.remove("hidden");
+  clearTimeout(feedTimer); feedTimer = setTimeout(() => el.classList.add("hidden"), 4200);
+}
+function renderLive(el) {
+  if (!el) return;
+  const st = window.LiveBoard ? LiveBoard.status() : { connected: 0, relays: 0 };
+  let html = `<h3>🌐 LIVE GLOBAL BOARD ${st.connected ? "· " + st.connected + "/" + st.relays + " relays" : "· connecting…"}</h3>`;
+  if (!liveEntries.length) html += `<div class="empty">No live scores yet — save a score and you are on the global board.</div>`;
+  else html += "<ol>" + liveEntries.slice(0, 8).map((e, i) =>
+    `<li><span>${["🥇","🥈","🥉"][i] || (i+1)+"."} ${escapeHtml(e.name)}</span><b>${e.score.toLocaleString()}</b></li>`).join("") + "</ol>";
+  el.innerHTML = html;
+  const ls = $("live-status");
+  if (ls) ls.textContent = challenge
+    ? `⚔️ CHALLENGE: beat ${challenge.name} — ${challenge.score.toLocaleString()} pts!`
+    : st.connected ? `🌐 LIVE · ${liveEntries.length} players on the global board` : "🌐 Connecting to live leaderboard…";
+}
+function rivalAbove() {
+  const cands = liveEntries.filter(e => e.score > score);
+  if (challenge && challenge.score > score) cands.push(challenge);
+  return cands.sort((a, b) => a.score - b.score)[0] || null;
+}
+if (window.LiveBoard) {
+  let firstLoad = true;
+  LiveBoard.onUpdate((list) => {
+    const prevNames = new Set(liveEntries.map(e => e.name.toLowerCase() + e.score));
+    liveEntries = list;
+    renderLive($("menu-live")); renderLive($("over-live"));
+    if (!firstLoad) for (const e of list) {
+      if (!prevNames.has(e.name.toLowerCase() + e.score) && state !== "play")
+        feedToast(`🌐 ${e.name} just scored ${e.score.toLocaleString()}!`);
+    }
+    firstLoad = false;
+    if (state === "play") updateHud();
+  });
+}
+function checkRivals() {
+  for (const e of liveEntries) {
+    const k = e.name.toLowerCase();
+    if (score > e.score && !rivalBeaten[k]) {
+      rivalBeaten[k] = 1;
+      floater(W/2, H*0.24, `⚔️ You passed ${e.name}!`, "#ffd34d", 30);
+      cheer(false);
+    }
+  }
+  if (challenge && score > challenge.score && !rivalBeaten.__challenge) {
+    rivalBeaten.__challenge = 1;
+    showBanner("⚔️ CHALLENGE BEATEN!", `You passed ${challenge.name}'s ${challenge.score.toLocaleString()}!`);
+    cheer(true);
+  }
 }
 
 /* ---------------- shooting ---------------- */
@@ -421,21 +490,25 @@ function shoot(x, y) {
       burst(W / 2, H * 0.32, "#ffd34d", 40, 420);
     }
   }
-  checkMissions();
+  checkMissions(); checkRivals();
   for (const ms of [10, 20, 30, 40]) if (combo >= ms && !announced["s"+ms]) { announced["s"+ms] = 1; floater(W/2, H*0.2, ms >= 30 ? `🌋 ${ms} STREAK — UNSTOPPABLE!` : `🔥 ${ms} STREAK!`, "#ffd34d", 30); cheer(ms >= 20); }
   for (const t of TIERS) if (score >= t.pts && !tiersCrossed[t.name]) { tiersCrossed[t.name] = 1; showBanner(`${t.icon} ${t.name.toUpperCase()} TIER!`, "Daily target cleared — keep pushing!"); sfx.event(); cheer(t.name === "Legend"); }
   updateHud();
 }
+let lastObjectiveHtml = "";
+function setObjective(html) { if (html !== lastObjectiveHtml) { lastObjectiveHtml = html; els.objective.innerHTML = html; } }
 function updateHud() {
   els.score.textContent = score.toLocaleString();
   const m = multiplier();
   const nt = tierFor(score).next;
   els.combo.textContent = (combo >= 3 ? `🔥 ${combo} streak · x${m}` : "") + (shield ? " · 🛡" : "") + (inSuddenDeath() ? " · 2× PTS" : "");
   const board = loadBoard();
-  const goalTxt = nt ? `🎯 ${(nt.pts-score).toLocaleString()} pts to ${nt.icon} ${nt.name}` : "👑 ALL TIERS CLEARED";
+  const goalTxt = nt ? `🎯 <b>${(nt.pts-score).toLocaleString()}</b> → ${nt.icon} ${nt.name}` : "👑 ALL TIERS CLEARED";
   const bestTxt = board.length && score < board[0].score ? ` · 🏆 ${(board[0].score-score).toLocaleString()} to Booth Best` : board.length ? " · 🏆 BOOTH BEST PACE!" : "";
-  const misTxt = missions.map(mm => mm.done ? `${mm.icon}✓` : mm.failed ? `${mm.icon}✗` : `${mm.icon}${mm.fmt ? mm.fmt(mm.get()) : Math.min(mm.get(), mm.goal)}/${mm.fmt ? "x4" : mm.goal}`).join(" ");
-  els.objective.textContent = goalTxt + bestTxt + " · " + misTxt;
+  const misChips = missions.map(mm => `<span class="obj-chip obj-mission${mm.done ? " done" : mm.failed ? " failed" : ""}">${mm.icon} ${mm.done ? "✓" : mm.failed ? "✗" : `${mm.fmt ? mm.fmt(mm.get()) : Math.min(mm.get(), mm.goal)}/${mm.fmt ? "x4" : mm.goal}`}</span>`).join("");
+  const rival = rivalAbove();
+  const rivalChip = rival ? `<span class="obj-chip">⚔️ <b>${(rival.score-score).toLocaleString()}</b> to pass ${escapeHtml(rival.name)}</span>` : liveEntries.length ? `<span class="obj-chip">👑 YOU LEAD THE LIVE BOARD</span>` : "";
+  setObjective(`<span class="obj-chip">${goalTxt}</span>` + rivalChip + misChips);
 }
 
 /* ---------------- update ---------------- */
@@ -705,8 +778,14 @@ function saveScore() {
   savedEntry = { name, score, date: todayKey };
   const board = loadBoard(); board.push(savedEntry);
   board.sort((a, b) => b.score - a.score); saveBoard(board);
-  els.saveBtn.disabled = true; els.saveBtn.textContent = "✓ Saved";
+  els.saveBtn.disabled = true; els.saveBtn.textContent = "Saving…";
   renderBoard(els.overBoard, savedEntry);
+  if (window.LiveBoard) LiveBoard.publish(name, score).then(r => {
+    els.saveBtn.textContent = r.sent ? "✓ Saved LIVE 🌐" : "✓ Saved (live offline)";
+    feedToast(r.sent ? `🌐 ${name} ${score.toLocaleString()} is on the global board!` : "Live relays unreachable — score kept locally");
+    renderLive($("over-live"));
+  }).catch(() => { els.saveBtn.textContent = "✓ Saved (local)"; });
+  else els.saveBtn.textContent = "✓ Saved";
   sfx.milestone();
 }
 $("btn-start").addEventListener("click", startCountdown);
@@ -717,9 +796,15 @@ $("btn-resume").addEventListener("click", resumeGame);
 $("btn-restart-pause").addEventListener("click", startCountdown);
 $("btn-quit-pause").addEventListener("click", toMenu);
 els.muteBtn.addEventListener("click", toggleMute);
-els.musicBtn.addEventListener("click", () => { audio(); musicMuted = !musicMuted; if (musicGain) musicGain.gain.value = musicMuted ? 0 : 0.5; els.musicBtn.classList.toggle("off", musicMuted); });
+els.musicBtn.addEventListener("click", () => { audio(); musicMuted = !musicMuted; if (musicGain) musicGain.gain.setTargetAtTime(musicMuted ? 0 : MUSIC_LEVEL, AC.currentTime, 0.05); els.musicBtn.classList.toggle("off", musicMuted); });
 window.addEventListener("pointerdown", () => audio(), { once: false });
 els.saveBtn.addEventListener("click", saveScore);
+$("btn-challenge").addEventListener("click", async () => {
+  const name = ((els.name.value || "").trim().slice(0, 12) || "PLAYER");
+  const url = location.origin + location.pathname + "?challenge=" + encodeURIComponent(name) + ":" + score;
+  try { await navigator.clipboard.writeText(url); feedToast("⚔️ Challenge link copied — send it to a friend!"); }
+  catch { feedToast(url); }
+});
 
 renderBoard(els.menuBoard, null); renderMenuMissions();
 showScreen("menu");
@@ -727,7 +812,7 @@ showScreen("menu");
 /* test hooks (harmless in production, used by local QA screenshots) */
 window.__pulse = {
   get state() { return state; }, get score() { return score; }, get fps() { return fps; },
-  get music() { return { on: music.on, notes: music.notes, bpm: Math.round(musicBpm()), intensity: +musicIntensity().toFixed(2), ctx: AC ? AC.state : "none" }; }, get missions() { return missions.map(m=>({id:m.id,done:m.done,failed:m.failed,prog:m.get(),goal:m.goal})); }, get targets() { return targets.map((t) => ({ x: t.x, y: t.y, r: t.r, type: t.type })); }, get skill() { return skill; }, get shield() { return shield; }, tiers: TIERS,
+  get music() { return { on: music.on, notes: music.notes, bpm: Math.round(musicBpm()), intensity: +musicIntensity().toFixed(2), ctx: AC ? AC.state : "none" }; }, get live() { return liveEntries; }, get challenge() { return challenge; }, get missions() { return missions.map(m=>({id:m.id,done:m.done,failed:m.failed,prog:m.get(),goal:m.goal})); }, get targets() { return targets.map((t) => ({ x: t.x, y: t.y, r: t.r, type: t.type })); }, get skill() { return skill; }, get shield() { return shield; }, tiers: TIERS,
   start: startCountdown, shoot, setElapsed(s) { elapsed = s; timeLeft = Math.max(0, RUN_SECONDS - s); },
   spawn: spawnTarget, end: endRun, attractNow() { idleTime = 99; },
 };

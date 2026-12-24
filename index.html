@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Pulse Arena — 60-Second Reflex Rush</title>
-<meta name="description" content="Pulse Arena is a 60-second booth reflex game: tap the pulses, chain combos, dodge the decoys. Built for event booths — instant to learn, hard to put down.">
+<meta name="description" content="Pulse Arena is a 60-second booth reflex game with a live online leaderboard: tap the pulses, chain combos, dodge the decoys, and beat rival scores in real time.">
 <link rel="stylesheet" href="css/style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='none' stroke='%2338b6ff' stroke-width='6'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%23ffffff'/%3E%3C/svg%3E">
 </head>
@@ -21,13 +21,13 @@
     <div class="hud-center">
       <div id="hud-time">60.0</div>
       <div id="timebar"><div id="timebar-fill"></div></div>
-      <div id="hud-objective"></div>
     </div>
     <div class="hud-right">
       <button id="btn-pause" class="icon-btn" title="Pause (P / Esc)" aria-label="Pause">⏸</button>
       <button id="btn-music" class="icon-btn" title="Music on/off" aria-label="Music">🎵</button>
       <button id="btn-mute" class="icon-btn" title="Mute SFX (M)" aria-label="Mute">🔊</button>
     </div>
+    <div id="hud-objective" aria-hidden="true"></div>
   </div>
 
   <section id="screen-menu" class="screen">
@@ -44,6 +44,8 @@
       </div>
       <button id="btn-start" class="big-btn">▶&nbsp; START — 60s</button>
       <p class="hint">Mouse / touch to tap · Arrow keys + Space also work · P pause · M mute</p>
+      <div id="live-status" class="live-status">🌐 Connecting to live leaderboard…</div>
+      <div id="menu-live" class="board"></div>
       <div id="menu-board" class="board"></div>
     </div>
   </section>
@@ -68,14 +70,18 @@
         <input id="player-name" maxlength="12" placeholder="Your name for the board" autocomplete="off">
         <button id="btn-save-score" class="small-btn">Save score</button>
       </div>
+      <div id="over-live" class="board"></div>
+      <button id="btn-challenge" class="ghost-btn">⚔️ Copy challenge link for a friend</button>
       <div id="over-board" class="board"></div>
       <button id="btn-again" class="big-btn">↻&nbsp; PLAY AGAIN</button>
       <button id="btn-menu" class="ghost-btn">Menu</button>
     </div>
   </section>
 
+  <div id="feed" class="hidden"></div>
   <div id="attract" class="hidden">👆 TAP TO PLAY — 60-SECOND REFLEX RUSH</div>
 </main>
+<script src="js/nostr.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>
