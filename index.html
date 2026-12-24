@@ -31,22 +31,25 @@
   </div>
 
   <section id="screen-menu" class="screen">
-    <div class="panel">
+    <div class="menu-sound">
+      <button id="btn-music-menu" class="icon-btn small" title="Music on/off" aria-label="Music">🎵</button>
+      <button id="btn-mute-menu" class="icon-btn small" title="Mute SFX (M)" aria-label="Mute">🔊</button>
+    </div>
+    <div class="panel menu-panel">
       <div class="logo-ring" aria-hidden="true"><span></span></div>
-      <h1>PULSE<span>ARENA</span></h1>
-      <p class="tagline">🎯 <b>YOUR MISSION:</b> 60 seconds. Chase <b>👑 Legend 42,000</b>.<br>Beat the Booth Best. Don't touch the decoys.</p>
-      <div id="menu-missions" class="missions"></div>
-      <div class="how">
-        <div class="how-item"><span class="dot dot-blue"></span><b>Tap pulses</b><small>100 pts · faster = more</small></div>
-        <div class="how-item"><span class="dot dot-gold"></span><b>Gold pulse</b><small>300 pts · rare &amp; quick</small></div>
-        <div class="how-item"><span class="dot dot-red">✕</span><b>Decoy</b><small>−150 pts · combo lost</small></div>
-        <div class="how-item"><span class="dot dot-blue">🛡</span><b>Shield</b><small>saves your streak once · gold zaps ⚡ chain bonus</small></div>
+      <h1>PULSE <span>ARENA</span></h1>
+      <p class="tagline">60 seconds. Chase <b>👑 Legend 42,000</b> — beat the board, dodge the decoys.</p>
+      <div id="live-status" class="live-status hidden"></div>
+      <button id="btn-start" class="big-btn">▶&nbsp; PLAY — 60s</button>
+      <div class="how" aria-label="How to play">
+        <span class="how-item"><span class="dot dot-blue"></span>Tap</span>
+        <span class="how-item"><span class="dot dot-gold"></span>Gold = bonus</span>
+        <span class="how-item"><span class="dot dot-red">✕</span>Avoid</span>
+        <span class="how-item"><span class="dot dot-shield">🛡</span>Shield</span>
       </div>
-      <button id="btn-start" class="big-btn">▶&nbsp; START — 60s</button>
-      <p class="hint">Mouse / touch to tap · Arrow keys + Space also work · P pause · M mute</p>
-      <div id="live-status" class="live-status">🌐 Connecting to live leaderboard…</div>
-      <div id="menu-live" class="board"></div>
-      <div id="menu-board" class="board"></div>
+      <div id="menu-missions" class="missions"></div>
+      <div id="menu-live" class="board board-compact"></div>
+      <p class="hint">Tap / click · Arrows + Space · P pause · M mute</p>
     </div>
   </section>
 
@@ -79,6 +82,7 @@
   </section>
 
   <div id="feed" class="hidden"></div>
+  <div id="pass-toast" class="hidden" aria-live="polite"></div>
   <div id="attract" class="hidden">👆 TAP TO PLAY — 60-SECOND REFLEX RUSH</div>
 </main>
 <script src="js/nostr.js"></script>

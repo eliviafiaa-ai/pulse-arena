@@ -66,7 +66,7 @@ function dailyMissions() {
 let missions = dailyMissions().map(m => ({ ...m, done: false, failed: false }));
 const MISSION_BONUS = 1000;
 function renderMenuMissions() {
-  els.menuMissions.innerHTML = `<h3>📋 TODAY'S MISSIONS · +${MISSION_BONUS.toLocaleString()} EACH</h3>` +
+  els.menuMissions.innerHTML = `<h3>📋 MISI HARI INI · +${MISSION_BONUS.toLocaleString()} TIAP MISI</h3>` +
     missions.map(m => `<li>${m.icon} ${m.label}</li>`).join("");
 }
 function checkMissions() {
@@ -86,6 +86,7 @@ const BOARD_KEY = "pulseArenaBoard.v1";
 function loadBoard() { try { return JSON.parse(localStorage.getItem(BOARD_KEY)) || []; } catch { return []; } }
 function saveBoard(b) { try { localStorage.setItem(BOARD_KEY, JSON.stringify(b.slice(0, 8))); } catch {} }
 function renderBoard(el, highlight) {
+  if (!el) return;
   const b = loadBoard();
   let html = `<h3>🏆 BOOTH BEST — BEAT ${b.length ? b[0].score.toLocaleString() : "THE BOARD"}</h3>`;
   html += `<div class="empty" style="margin-bottom:6px">🎯 Daily tiers: ` + TIERS.map(t=>`${t.icon} ${t.name} <b style="color:#ffd34d">${t.pts.toLocaleString()}</b>`).join(" · ") + `</div>`;
@@ -291,6 +292,8 @@ function resetRun() {
   timeLeft = RUN_SECONDS; elapsed = 0; spawnTimer = 0; shake = 0; hitStop = 0; flash = 0;
   eventsFired = {}; savedEntry = null; skill = 0.35; shield = false; chains = 0; tiersCrossed = {}; bullseyes = 0; announced = {};
   missions = dailyMissions().map(m => ({ ...m, done: false, failed: false })); rivalBeaten = {};
+  passQueue = []; passShowing = false; passLog = [];
+  const pt = $("pass-toast"); if (pt) pt.classList.add("hidden");
   els.saveBtn.disabled = false; els.saveBtn.textContent = "Save score";
   updateHud();
 }
@@ -351,7 +354,7 @@ function pauseGame() { if (state === "play") { state = "pause"; showScreen("paus
 function resumeGame() { if (state === "pause") { state = "play"; showScreen("play"); } }
 function toMenu() {
   state = "menu"; targets = []; showScreen("menu");
-  renderBoard(els.menuBoard, null); renderMenuMissions(); idleTime = 0;
+  renderLive($("menu-live")); renderMenuMissions(); idleTime = 0;
 }
 
 
@@ -368,15 +371,21 @@ function feedToast(text) {
 function renderLive(el) {
   if (!el) return;
   const st = window.LiveBoard ? LiveBoard.status() : { connected: 0, relays: 0 };
-  let html = `<h3>🌐 LIVE GLOBAL BOARD ${st.connected ? "· " + st.connected + "/" + st.relays + " relays" : "· connecting…"}</h3>`;
-  if (!liveEntries.length) html += `<div class="empty">No live scores yet — save a score and you are on the global board.</div>`;
-  else html += "<ol>" + liveEntries.slice(0, 8).map((e, i) =>
+  const compact = el.id === "menu-live"; // homepage: top 3 + your best only
+  let html = `<h3>🌐 LIVE BOARD ${st.connected || liveEntries.length ? "· " + liveEntries.length + " pemain" : "· connecting…"}</h3>`;
+  if (!liveEntries.length) html += `<div class="empty">Belum ada skor live — main &amp; simpan skor, namamu langsung masuk board global.</div>`;
+  else html += "<ol>" + liveEntries.slice(0, compact ? 3 : 8).map((e, i) =>
     `<li><span>${["🥇","🥈","🥉"][i] || (i+1)+"."} ${escapeHtml(e.name)}</span><b>${e.score.toLocaleString()}</b></li>`).join("") + "</ol>";
+  if (compact) {
+    const mine = loadBoard()[0];
+    html += `<div class="your-best">${mine ? `Skor terbaikmu: <b>${mine.score.toLocaleString()}</b> (${escapeHtml(mine.name)})` : "Skor terbaikmu: <b>—</b> · ayo main!"}</div>`;
+  }
   el.innerHTML = html;
   const ls = $("live-status");
-  if (ls) ls.textContent = challenge
-    ? `⚔️ CHALLENGE: beat ${challenge.name} — ${challenge.score.toLocaleString()} pts!`
-    : st.connected ? `🌐 LIVE · ${liveEntries.length} players on the global board` : "🌐 Connecting to live leaderboard…";
+  if (ls) { // homepage stays clean: only a challenge gets its own line
+    ls.textContent = challenge ? `⚔️ TANTANGAN: kalahkan ${challenge.name} — ${challenge.score.toLocaleString()} pts!` : "";
+    ls.classList.toggle("hidden", !challenge);
+  }
 }
 function rivalAbove() {
   const cands = liveEntries.filter(e => e.score > score);
@@ -397,19 +406,42 @@ if (window.LiveBoard) {
     if (state === "play") updateHud();
   });
 }
+/* Pass notifications: a clear toast every time you overtake someone on
+   the live board (once per name per run, queued if several fall at once). */
+let passQueue = [], passShowing = false, passLog = [];
+function showPassToast(name, theirScore, isTop) {
+  passQueue.push({ name, theirScore, isTop });
+  passLog.push(name);
+  if (!passShowing) nextPassToast();
+}
+function nextPassToast() {
+  const el = $("pass-toast");
+  const item = passQueue.shift();
+  if (!el || !item) { passShowing = false; if (el) el.classList.add("hidden"); return; }
+  passShowing = true;
+  el.innerHTML = item.isTop
+    ? `👑 KAMU #1!<small>Melewati ${escapeHtml(item.name)} (${item.theirScore.toLocaleString()}) — puncak board milikmu!</small>`
+    : `⚔️ KAMU MELEWATI ${escapeHtml(item.name)}!<small>${item.theirScore.toLocaleString()} pts terlewati · skormu ${score.toLocaleString()}</small>`;
+  el.classList.remove("hidden", "show"); void el.offsetWidth; el.classList.add("show");
+  cheer(item.isTop);
+  burst(W / 2, H * 0.24, "#ffd34d", item.isTop ? 70 : 40, 460);
+  if (item.isTop) burst(W / 2, H * 0.24, "#7fe7ff", 50, 520);
+  setTimeout(nextPassToast, passQueue.length > 2 ? 950 : 1500);
+}
 function checkRivals() {
-  for (const e of liveEntries) {
-    const k = e.name.toLowerCase();
-    if (score > e.score && !rivalBeaten[k]) {
-      rivalBeaten[k] = 1;
-      floater(W/2, H*0.24, `⚔️ You passed ${e.name}!`, "#ffd34d", 30);
-      cheer(false);
-    }
+  const myName = ((els.name.value || "").trim().toLowerCase());
+  const passed = liveEntries
+    .filter(e => score > e.score && !rivalBeaten[e.name.toLowerCase()] && e.name.toLowerCase() !== myName)
+    .sort((a, b) => a.score - b.score);
+  for (const e of passed) {
+    rivalBeaten[e.name.toLowerCase()] = 1;
+    const isTop = !liveEntries.some(x => x.score > score) && !(challenge && challenge.score > score);
+    showPassToast(e.name, e.score, isTop && e === passed[passed.length - 1]);
   }
   if (challenge && score > challenge.score && !rivalBeaten.__challenge) {
     rivalBeaten.__challenge = 1;
-    showBanner("⚔️ CHALLENGE BEATEN!", `You passed ${challenge.name}'s ${challenge.score.toLocaleString()}!`);
-    cheer(true);
+    if (!passed.some(e => e.name.toLowerCase() === challenge.name.toLowerCase()))
+      showPassToast(challenge.name, challenge.score, !liveEntries.some(x => x.score > score));
   }
 }
 
@@ -507,7 +539,7 @@ function updateHud() {
   const bestTxt = board.length && score < board[0].score ? ` · 🏆 ${(board[0].score-score).toLocaleString()} to Booth Best` : board.length ? " · 🏆 BOOTH BEST PACE!" : "";
   const misChips = missions.map(mm => `<span class="obj-chip obj-mission${mm.done ? " done" : mm.failed ? " failed" : ""}">${mm.icon} ${mm.done ? "✓" : mm.failed ? "✗" : `${mm.fmt ? mm.fmt(mm.get()) : Math.min(mm.get(), mm.goal)}/${mm.fmt ? "x4" : mm.goal}`}</span>`).join("");
   const rival = rivalAbove();
-  const rivalChip = rival ? `<span class="obj-chip">⚔️ <b>${(rival.score-score).toLocaleString()}</b> to pass ${escapeHtml(rival.name)}</span>` : liveEntries.length ? `<span class="obj-chip">👑 YOU LEAD THE LIVE BOARD</span>` : "";
+  const rivalChip = rival ? `<span class="obj-chip">⚔️ <b>${(rival.score-score).toLocaleString()}</b> to pass ${escapeHtml(rival.name)}</span>` : liveEntries.length ? `<span class="obj-chip">👑 Kamu #1!</span>` : "";
   setObjective(`<span class="obj-chip">${goalTxt}</span>` + rivalChip + misChips);
 }
 
@@ -676,7 +708,9 @@ function draw(now) {
     ctx.beginPath(); ctx.arc(W/2, H*0.46, rk * Math.max(W, H) * 0.62, 0, 6.283);
     ctx.strokeStyle = `rgba(90,200,255,${0.10 * (1 - rk)})`; ctx.lineWidth = 2; ctx.stroke();
   }
+  if (state === "menu") ctx.globalAlpha = 0.32; // attract pulses stay dim behind the menu
   for (const t of targets) drawTarget(t, now);
+  ctx.globalAlpha = 1;
   for (const w of waves) {
     ctx.beginPath(); ctx.arc(w.x, w.y, 12 + w.t * 190, 0, 6.283);
     ctx.strokeStyle = `rgba(127,231,255,${0.75 * (1 - w.t / 0.35)})`; ctx.lineWidth = 3; ctx.stroke();
@@ -771,6 +805,13 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 function toggleMute() {
   muted = !muted;
   els.muteBtn.textContent = muted ? "🔇" : "🔊";
+  const mm = $("btn-mute-menu"); if (mm) mm.textContent = muted ? "🔇" : "🔊";
+}
+function toggleMusic() {
+  audio(); musicMuted = !musicMuted;
+  if (musicGain) musicGain.gain.setTargetAtTime(musicMuted ? 0 : MUSIC_LEVEL, AC.currentTime, 0.05);
+  els.musicBtn.classList.toggle("off", musicMuted);
+  const mm = $("btn-music-menu"); if (mm) mm.classList.toggle("off", musicMuted);
 }
 function saveScore() {
   if (savedEntry || state !== "over") return;
@@ -796,7 +837,9 @@ $("btn-resume").addEventListener("click", resumeGame);
 $("btn-restart-pause").addEventListener("click", startCountdown);
 $("btn-quit-pause").addEventListener("click", toMenu);
 els.muteBtn.addEventListener("click", toggleMute);
-els.musicBtn.addEventListener("click", () => { audio(); musicMuted = !musicMuted; if (musicGain) musicGain.gain.setTargetAtTime(musicMuted ? 0 : MUSIC_LEVEL, AC.currentTime, 0.05); els.musicBtn.classList.toggle("off", musicMuted); });
+els.musicBtn.addEventListener("click", toggleMusic);
+$("btn-music-menu").addEventListener("click", toggleMusic);
+$("btn-mute-menu").addEventListener("click", toggleMute);
 window.addEventListener("pointerdown", () => audio(), { once: false });
 els.saveBtn.addEventListener("click", saveScore);
 $("btn-challenge").addEventListener("click", async () => {
@@ -806,7 +849,7 @@ $("btn-challenge").addEventListener("click", async () => {
   catch { feedToast(url); }
 });
 
-renderBoard(els.menuBoard, null); renderMenuMissions();
+renderMenuMissions(); renderLive($("menu-live"));
 showScreen("menu");
 
 /* test hooks (harmless in production, used by local QA screenshots) */
@@ -815,4 +858,7 @@ window.__pulse = {
   get music() { return { on: music.on, notes: music.notes, bpm: Math.round(musicBpm()), intensity: +musicIntensity().toFixed(2), ctx: AC ? AC.state : "none" }; }, get live() { return liveEntries; }, get challenge() { return challenge; }, get missions() { return missions.map(m=>({id:m.id,done:m.done,failed:m.failed,prog:m.get(),goal:m.goal})); }, get targets() { return targets.map((t) => ({ x: t.x, y: t.y, r: t.r, type: t.type })); }, get skill() { return skill; }, get shield() { return shield; }, tiers: TIERS,
   start: startCountdown, shoot, setElapsed(s) { elapsed = s; timeLeft = Math.max(0, RUN_SECONDS - s); },
   spawn: spawnTarget, end: endRun, attractNow() { idleTime = 99; },
+  get passLog() { return [...passLog]; }, get passQueue() { return passQueue.length; },
+  setLiveForTest(list) { liveEntries = list; renderLive($("menu-live")); if (state === "play") updateHud(); },
+  addScoreForTest(n) { score += n; checkRivals(); updateHud(); },
 };
